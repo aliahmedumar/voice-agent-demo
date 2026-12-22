@@ -26,7 +26,7 @@ RATE = 16000
 CHUNK = RATE // 50  # 20 ms
 DEFAULT_LINES = [
     "Hi, what has Ali built?",
-    "Does he know how to work with phone calls?",
+    "How were you made?",
     "Is he open for a call on Thursday?",
     "I will think about it. That's all, thank you, bye.",
 ]
