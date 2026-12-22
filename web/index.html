@@ -38,7 +38,7 @@
     </div>
     <div class="controls">
       <button id="call" class="primary" type="button">Start the call</button>
-      <p id="status" role="status">Uses your microphone. Calls last up to 3 minutes. Audio is processed by Deepgram and text by Groq; only bookings are kept.</p>
+      <p id="status" role="status">Uses your microphone. Calls last up to 3 minutes. Outside AI providers process the audio and text; this site keeps only bookings.</p>
     </div>
   </section>
 
@@ -82,7 +82,7 @@
   <section class="how">
     <h2>What happens in that gap</h2>
     <p>Your voice streams to the server over a WebSocket. Speech-to-text transcribes it and decides you have finished. A language model answers, checks my calendar or sends the booking. Text-to-speech starts talking before the full answer is written. If you interrupt, everything downstream is thrown away and it listens again.</p>
-    <p class="stack">Python · Pipecat · FastAPI · Deepgram Flux and Aura-2 · gpt-oss on Groq · Web Audio</p>
+    <p class="stack">Python · Pipecat · streaming speech-to-text · LLM · text-to-speech</p>
   </section>
 </main>
 

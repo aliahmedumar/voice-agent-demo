@@ -11,9 +11,10 @@ from agent.llm import FallbackLLMService
 
 
 class FakeProvider:
-    def __init__(self, status=200, text=("Hello",)):
+    def __init__(self, status=200, text=("Hello",), breaks=False):
         self.status = status
         self.text = text
+        self.breaks = breaks
         self.requests = []
 
     async def handle(self, request):
@@ -35,6 +36,10 @@ class FakeProvider:
             for text in self.text
         ]
         body = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+        if self.breaks:
+            # Groq answers 200 and then reports a function call it could not parse.
+            error = {"error": {"message": "Parsing failed.", "type": "invalid_request_error"}}
+            body = body.replace("data: [DONE]", f"data: {json.dumps(error)}")
         return web.Response(text=body, content_type="text/event-stream")
 
 
@@ -91,3 +96,21 @@ async def test_a_reply_ends_at_its_first_question(serve):
     talkative = FakeProvider(text=("Which time", " works? Great", ", booking ten now."))
     service = FallbackLLMService((await serve(talkative, "a"),), timeout_secs=2)
     assert await ask(service) == "Which time works?"
+
+
+async def test_a_reply_that_breaks_before_any_text_is_retried(serve):
+    broken, healthy = FakeProvider(text=("",), breaks=True), FakeProvider()
+    service = FallbackLLMService(
+        (await serve(broken, "a"), await serve(healthy, "b")), timeout_secs=2
+    )
+    assert await ask(service) == "Hello"
+
+
+async def test_a_reply_that_breaks_halfway_is_not_repeated(serve):
+    broken, healthy = FakeProvider(text=("He builds",), breaks=True), FakeProvider()
+    service = FallbackLLMService(
+        (await serve(broken, "a"), await serve(healthy, "b")), timeout_secs=2
+    )
+    with pytest.raises(Exception, match="Parsing failed"):
+        await ask(service)
+    assert healthy.requests == []

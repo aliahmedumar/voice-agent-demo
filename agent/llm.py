@@ -1,7 +1,8 @@
 """An LLM service that moves to the next model when one is rate limited or slow.
 
 Free tiers return 429 often. A caller should hear an answer, not an error, so
-the request is retried on the next backend before any text has been spoken.
+the request is retried on the next backend before any text has been spoken. The
+same goes for a function call that the provider could not parse.
 
 A reply also ends at its first question. Small models sometimes carry on and
 make up the visitor's answer, and even book with it.
@@ -10,6 +11,7 @@ make up the visitor's answer, and even book with it.
 import asyncio
 import time
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 from loguru import logger
 from openai import APIError, AsyncOpenAI
@@ -62,24 +64,46 @@ class FallbackLLMService(OpenAILLMService):
             system_instruction=self._settings.system_instruction,
             convert_developer_to_user=True,
         )
-        params = self.build_chat_completion_params(request)
+        return self._reply(self.build_chat_completion_params(request))
 
+    async def _reply(self, params: dict) -> AsyncIterator[ChatCompletionChunk]:
         order = self._order()
         for attempt, i in enumerate(order, start=1):
             backend = self._backends[i]
+            speaking = False
+            # Function calls only run once the reply is complete, so holding
+            # them back until then costs nothing and keeps a retry clean.
+            held: list[ChatCompletionChunk] = []
             try:
-                stream = await asyncio.wait_for(
-                    self._clients[i].chat.completions.create(
-                        **{**params, "model": backend.model, **backend.extra}
-                    ),
-                    timeout=self._timeout_secs,
-                )
-                return until_question(stream)
+                stream = await self._open(i, params)
+                async with aclosing(until_question(stream)) as chunks:
+                    async for chunk in chunks:
+                        held.append(chunk)
+                        if speaking or (chunk.choices and chunk.choices[0].delta.content):
+                            speaking = True
+                            for ready in held:
+                                yield ready
+                            held = []
+                for ready in held:
+                    yield ready
+                return
             except (APIError, TimeoutError) as error:
-                self._resting_until[i] = time.monotonic() + COOLDOWN_SECS
                 logger.warning(f"{backend.name} failed ({type(error).__name__}): {error}")
-                if attempt == len(order):
+                if speaking or attempt == len(order):
                     raise
+
+    async def _open(self, i: int, params: dict):
+        backend = self._backends[i]
+        try:
+            return await asyncio.wait_for(
+                self._clients[i].chat.completions.create(
+                    **{**params, "model": backend.model, **backend.extra}
+                ),
+                timeout=self._timeout_secs,
+            )
+        except (APIError, TimeoutError):
+            self._resting_until[i] = time.monotonic() + COOLDOWN_SECS
+            raise
 
     def _order(self) -> list[int]:
         """Backends as listed, with the ones that failed recently moved to the end."""
