@@ -35,8 +35,8 @@ from agent.tools import build_tools
 IDLE_SECS = 15
 
 
-async def run_call(websocket: WebSocket, config: Config, timezone: ZoneInfo) -> None:
-    desk = BookingDesk(config.booking_url, timezone)
+async def run_call(websocket: WebSocket, config: Config, timezone: ZoneInfo, visitor: str) -> None:
+    desk = BookingDesk(config.booking_url, timezone, visitor)
     stt, tts, turn_strategies = build_speech(config)
     llm = FallbackLLMService(config.llm_backends, timeout_secs=config.llm_timeout_secs)
 

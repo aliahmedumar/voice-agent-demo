@@ -41,11 +41,12 @@ async def call(websocket: WebSocket):
     if config.allowed_origins and origin not in config.allowed_origins:
         await _refuse(websocket, "This page is not allowed to start calls.")
         return
-    if refusal := limiter.acquire(_visitor(websocket)):
+    visitor = _visitor(websocket)
+    if refusal := limiter.acquire(visitor):
         await _refuse(websocket, refusal)
         return
     try:
-        await run_call(websocket, config, _timezone(websocket))
+        await run_call(websocket, config, _timezone(websocket), visitor)
     except Exception:
         logger.exception("Call failed")
     finally:

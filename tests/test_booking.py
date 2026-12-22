@@ -12,7 +12,7 @@ DETAILS = {"name": "Sam", "topic": "A voice AI role"}
 
 
 def desk_in(timezone: str, url: str = "http://unused") -> BookingDesk:
-    return BookingDesk(url, ZoneInfo(timezone), now=lambda: MONDAY)
+    return BookingDesk(url, ZoneInfo(timezone), "203.0.113.7", now=lambda: MONDAY)
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ async def endpoint():
     state = {"status": 200, "received": received}
 
     async def book(request):
-        received.append(await request.json())
+        received.append(await request.json() | {"from": request.headers.get("X-Forwarded-For")})
         return web.json_response({"ok": True}, status=state["status"])
 
     app = web.Application()
@@ -76,6 +76,7 @@ async def test_a_booking_reaches_the_website(endpoint):
     [sent] = endpoint["received"]
     assert sent["email"] == "sam@example.com"
     assert datetime.fromisoformat(sent["slot"]) == start
+    assert sent["from"] == "203.0.113.7"
     assert "Europe/London" in sent["slot_label"]
     assert "A voice AI role" in sent["message"]
 

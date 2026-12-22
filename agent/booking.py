@@ -47,8 +47,15 @@ def speak_date(day: date) -> str:
 class BookingDesk:
     """One visitor's view of Ali's calendar, in the visitor's own time zone."""
 
-    def __init__(self, url: str, timezone: ZoneInfo, now: Callable[[], datetime] | None = None):
+    def __init__(
+        self,
+        url: str,
+        timezone: ZoneInfo,
+        visitor: str,
+        now: Callable[[], datetime] | None = None,
+    ):
         self._url = url
+        self._visitor = visitor
         self._now = now or (lambda: datetime.now(UTC))
         self._sent = 0
         self.timezone = timezone
@@ -139,6 +146,8 @@ class BookingDesk:
             "slot": booking.starts_at.astimezone(UTC).isoformat(),
             "slot_label": label,
         }
+        # The endpoint limits bookings per address, so it needs the visitor's, not ours.
+        headers = {"X-Forwarded-For": self._visitor}
         failed = BookingError(
             "The request could not be sent. Apologise and give them Ali's email address instead."
         )
@@ -146,7 +155,7 @@ class BookingDesk:
             timeout = aiohttp.ClientTimeout(total=20)
             async with (
                 aiohttp.ClientSession(timeout=timeout) as session,
-                session.post(self._url, json=payload) as response,
+                session.post(self._url, json=payload, headers=headers) as response,
             ):
                 if response.status != 200:
                     raise failed
