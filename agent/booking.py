@@ -15,9 +15,8 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 
-# The hours offered by the booking form on aliahmed.work.
-ALI_TIMEZONE = ZoneInfo("Australia/Sydney")
-ALI_HOURS = (9, 10, 11, 12, 14, 15, 16, 17)
+# Start times on weekdays, in UTC. The booking form on aliahmed.work offers the same.
+START_HOURS = range(9, 17)
 CALL_MINUTES = 30
 NOTICE = timedelta(hours=12)
 DAYS_AHEAD = 30
@@ -76,13 +75,13 @@ class BookingDesk:
         """Every start time on one of the visitor's days, in the visitor's time zone."""
         wanted = self._day(day)
         times = []
-        # A day here can overlap two of Ali's days, so look on either side of it.
+        # The visitor's day can overlap two UTC days, so look on either side of it.
         for offset in (-1, 0, 1):
-            ali_day = wanted + timedelta(days=offset)
-            if ali_day.weekday() >= 5:
+            utc_day = wanted + timedelta(days=offset)
+            if utc_day.weekday() >= 5:
                 continue
-            for hour in ALI_HOURS:
-                start = datetime.combine(ali_day, time(hour), ALI_TIMEZONE)
+            for hour in START_HOURS:
+                start = datetime.combine(utc_day, time(hour), UTC)
                 local = start.astimezone(self.timezone)
                 if local.date() == wanted and start >= self._now() + NOTICE:
                     times.append(local)

@@ -37,22 +37,27 @@ async def endpoint():
     await runner.cleanup()
 
 
-def test_times_match_the_website_in_sydney():
-    times = desk_in("Australia/Sydney").open_times("2027-01-06")
-    assert [t.hour for t in times] == [9, 10, 11, 12, 14, 15, 16, 17]
-
-
-def test_times_are_shown_in_the_visitors_time_zone():
-    # New York's Tuesday covers the end of Sydney's Tuesday and most of its Wednesday.
-    times = desk_in("America/New_York").open_times("2027-01-05")
-    assert [t.hour for t in times] == [0, 1, 17, 18, 19, 20, 22, 23]
-    assert all(t.date().isoformat() == "2027-01-05" for t in times)
+@pytest.mark.parametrize(
+    "timezone, hours",
+    [
+        ("Europe/London", [9, 10, 11, 12, 13, 14, 15, 16]),
+        ("America/New_York", [4, 5, 6, 7, 8, 9, 10, 11]),
+        ("Asia/Karachi", [14, 15, 16, 17, 18, 19, 20, 21]),
+        # Auckland's Wednesday covers the end of UTC Tuesday and the start of UTC Wednesday.
+        ("Pacific/Auckland", [0, 1, 2, 3, 4, 5, 22, 23]),
+    ],
+)
+def test_times_are_shown_in_the_visitors_time_zone(timezone, hours):
+    times = desk_in(timezone).open_times("2027-01-06")
+    assert [t.hour for t in times] == hours
+    assert all(t.date().isoformat() == "2027-01-06" for t in times)
 
 
 def test_weekends_and_short_notice_are_closed():
-    sydney = desk_in("Australia/Sydney")
-    assert sydney.open_times("2027-01-09") == []
-    assert sydney.open_times("2027-01-04") == []
+    desk = desk_in("UTC")
+    assert desk.open_times("2027-01-09") == []
+    # It is midnight on Monday, so twelve hours' notice leaves the afternoon.
+    assert [t.hour for t in desk.open_times("2027-01-04")] == [12, 13, 14, 15, 16]
 
 
 @pytest.mark.parametrize("day", ["2027-01-01", "2027-03-01", "tomorrow"])
