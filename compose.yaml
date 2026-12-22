@@ -1,0 +1,12 @@
+services:
+  voice-agent:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:7860:7860"
+    healthcheck:
+      test: [CMD, .venv/bin/python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s

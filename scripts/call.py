@@ -1,0 +1,150 @@
+"""Phone the agent with a synthetic caller and print what happened.
+
+The caller's lines are spoken with Kokoro and streamed in real time, silence
+included, so the whole pipeline is exercised the way a browser would.
+
+    uv run --extra local python scripts/call.py "I need a tune-up on Friday" "Ten works, I'm Sam"
+"""
+
+import argparse
+import asyncio
+import json
+import statistics
+import sys
+import time
+
+import numpy as np
+import websockets
+from kokoro_onnx import Kokoro
+from pipecat.services.kokoro.tts import (
+    KOKORO_CACHE_DIR,
+    _ensure_model_files,
+)
+
+RATE = 16000
+CHUNK = RATE // 50  # 20 ms
+DEFAULT_LINES = [
+    "Hi, my brakes are squeaking. Can I bring the bike in tomorrow?",
+    "The first one is fine. My name is Sam.",
+    "No, that's everything. Thank you, bye.",
+]
+
+
+def speak(lines: list[str]) -> list[np.ndarray]:
+    model, voices = KOKORO_CACHE_DIR / "kokoro-v1.0.onnx", KOKORO_CACHE_DIR / "voices-v1.0.bin"
+    _ensure_model_files(model, voices)
+    kokoro = Kokoro(str(model), str(voices))
+    clips = []
+    for line in lines:
+        audio, rate = kokoro.create(line, voice="am_michael")
+        at = np.arange(0, len(audio), rate / RATE)
+        resampled = np.interp(at, np.arange(len(audio)), audio)
+        clips.append((np.clip(resampled, -1, 1) * 32767).astype("<i2"))
+    return clips
+
+
+class Caller:
+    def __init__(self, socket, clips):
+        self.socket = socket
+        self.clips = clips
+        self.agent_busy = True  # the greeting comes first
+        self.agent_quiet_since = time.monotonic()
+        self.audio_until = 0.0
+        self.events: list[dict] = []
+        self.closed = asyncio.Event()
+
+    async def listen(self):
+        text = ""
+        async for message in self.socket:
+            if isinstance(message, bytes):
+                self.audio_until = time.monotonic() + 0.5
+                continue
+            event = json.loads(message)
+            self.events.append(event)
+            kind = event["type"]
+            if kind == "agent_speaking":
+                self.agent_busy = event["on"]
+                self.agent_quiet_since = time.monotonic()
+            elif kind == "agent_text":
+                text += event["text"] + " "
+            elif kind == "agent_done":
+                print(f"  agent:  {text.strip()}")
+                text = ""
+            elif kind == "user_text":
+                print(f"  caller: {event['text']}")
+            elif kind == "tool_call":
+                print(f"    -> {event['name']} {event['args']}")
+            elif kind == "tool_result":
+                print(f"    <- {event['result']}")
+            elif kind == "latency":
+                parts = ", ".join(f"{p['label']} {p['ms']}" for p in event["parts"])
+                print(f"    {event['total_ms']} ms ({parts})")
+            elif kind in ("refused", "error"):
+                print(f"  {kind}: {event['message']}")
+        self.closed.set()
+
+    async def talk(self):
+        silence = np.zeros(CHUNK, dtype="<i2").tobytes()
+        clips = iter(self.clips)
+        audio, position = None, 0
+        turns_heard = 0
+        next_at = time.monotonic()
+        while not self.closed.is_set():
+            if audio is None and self._agent_is_done(turns_heard):
+                audio, position = next(clips, None), 0
+                turns_heard = self._agent_turns()
+                if audio is None:
+                    turns_heard = float("inf")
+            if audio is None:
+                chunk = silence
+            else:
+                piece = audio[position : position + CHUNK]
+                position += CHUNK
+                chunk = np.pad(piece, (0, CHUNK - len(piece))).astype("<i2").tobytes()
+                if position >= len(audio):
+                    audio = None
+            await self.socket.send(chunk)
+            next_at += 0.02
+            await asyncio.sleep(max(0, next_at - time.monotonic()))
+
+    def _agent_turns(self) -> int:
+        return sum(e["type"] == "agent_done" for e in self.events)
+
+    def _agent_is_done(self, turns_heard: float) -> bool:
+        quiet = time.monotonic() - self.agent_quiet_since
+        return self._agent_turns() > turns_heard and not self.agent_busy and quiet > 0.6
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("lines", nargs="*", default=DEFAULT_LINES)
+    parser.add_argument("--url", default="ws://localhost:7860/ws")
+    parser.add_argument("--origin", default=None)
+    parser.add_argument("--timeout", type=float, default=170)
+    args = parser.parse_args()
+
+    clips = speak(args.lines)
+    async with websockets.connect(args.url, origin=args.origin) as socket:
+        caller = Caller(socket, clips)
+        listening = asyncio.create_task(caller.listen())
+        talking = asyncio.create_task(caller.talk())
+        await asyncio.wait({listening}, timeout=args.timeout)
+        talking.cancel()
+        listening.cancel()
+        await asyncio.gather(talking, listening, return_exceptions=True)
+
+    turns = [e["total_ms"] for e in caller.events if e["type"] == "latency"]
+    booked = any(
+        e["type"] == "tool_result" and (e["result"] or {}).get("status") == "booked"
+        for e in caller.events
+    )
+    if turns:
+        print(
+            f"\n{len(turns)} turns, median {statistics.median(turns):.0f} ms, max {max(turns)} ms"
+        )
+    print("Booked an appointment." if booked else "No appointment was booked.")
+    return 0 if booked else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

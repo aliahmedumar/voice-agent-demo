@@ -1,0 +1,31 @@
+[project]
+name = "voice-agent-demo"
+version = "1.0.0"
+description = "A voice agent you can call from the browser. It books appointments and shows the latency of every reply."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "loguru>=0.7",
+    "openai>=1.70",
+    "pipecat-ai[deepgram,silero,websocket]==1.19.0",
+    "python-dotenv>=1.0",
+    "uvicorn[standard]>=0.32",
+]
+
+[project.optional-dependencies]
+# Speech models that run on your own machine, with no accounts.
+local = ["pipecat-ai[kokoro,whisper]==1.19.0"]
+
+[dependency-groups]
+dev = ["aiohttp>=3.10", "pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
