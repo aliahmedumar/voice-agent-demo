@@ -1,37 +1,64 @@
 """Phone the agent with a synthetic caller and print what happened.
 
-The caller's lines are spoken with Kokoro and streamed in real time, silence
-included, so the whole pipeline is exercised the way a browser would.
+The caller's lines are streamed in real time, silence included, so the whole
+pipeline is exercised the way a browser would. Fails when the agent reports an
+error or answers nothing. Every deploy ends with this call.
 
-    uv run --extra local python scripts/call.py "What has Ali built?" "Thanks, bye"
+The caller speaks through Deepgram when DEEPGRAM_API_KEY is set, and otherwise
+through Kokoro on this machine (uv run --extra local ...).
+
+    python scripts/call.py "What has Ali built?" "Thanks, bye"
 """
 
 import argparse
 import asyncio
 import json
+import os
 import statistics
 import sys
 import time
 
+import aiohttp
 import numpy as np
 import websockets
-from kokoro_onnx import Kokoro
-from pipecat.services.kokoro.tts import (
-    KOKORO_CACHE_DIR,
-    _ensure_model_files,
-)
 
 RATE = 16000
 CHUNK = RATE // 50  # 20 ms
 DEFAULT_LINES = [
     "Hi, what has Ali built?",
-    "What tools does he use?",
-    "Is he open on Thursday for a call?",
+    "Is he open for a call on Thursday?",
     "I will think about it. That's all, thank you, bye.",
 ]
 
 
-def speak(lines: list[str]) -> list[np.ndarray]:
+async def speak(lines: list[str]) -> list[np.ndarray]:
+    if key := os.getenv("DEEPGRAM_API_KEY"):
+        return await speak_with_deepgram(lines, key)
+    return speak_with_kokoro(lines)
+
+
+async def speak_with_deepgram(lines: list[str], key: str) -> list[np.ndarray]:
+    url = "https://api.deepgram.com/v1/speak"
+    voice = {
+        "model": "aura-2-orion-en",
+        "encoding": "linear16",
+        "sample_rate": str(RATE),
+        "container": "none",
+    }
+    clips = []
+    async with aiohttp.ClientSession(headers={"Authorization": f"Token {key}"}) as session:
+        for line in lines:
+            async with session.post(url, params=voice, json={"text": line}) as response:
+                if response.status != 200:
+                    raise SystemExit(f"Deepgram said {response.status}: {await response.text()}")
+                clips.append(np.frombuffer(await response.read(), dtype="<i2"))
+    return clips
+
+
+def speak_with_kokoro(lines: list[str]) -> list[np.ndarray]:
+    from kokoro_onnx import Kokoro
+    from pipecat.services.kokoro.tts import KOKORO_CACHE_DIR, _ensure_model_files
+
     model, voices = KOKORO_CACHE_DIR / "kokoro-v1.0.onnx", KOKORO_CACHE_DIR / "voices-v1.0.bin"
     _ensure_model_files(model, voices)
     kokoro = Kokoro(str(model), str(voices))
@@ -104,7 +131,10 @@ class Caller:
                 chunk = np.pad(piece, (0, CHUNK - len(piece))).astype("<i2").tobytes()
                 if position >= len(audio):
                     audio = None
-            await self.socket.send(chunk)
+            try:
+                await self.socket.send(chunk)
+            except websockets.ConnectionClosed:
+                return
             next_at += 0.02
             await asyncio.sleep(max(0, next_at - time.monotonic()))
 
@@ -124,7 +154,7 @@ async def main():
     parser.add_argument("--timeout", type=float, default=170)
     args = parser.parse_args()
 
-    clips = speak(args.lines)
+    clips = await speak(args.lines)
     async with websockets.connect(args.url, origin=args.origin) as socket:
         caller = Caller(socket, clips)
         listening = asyncio.create_task(caller.listen())
@@ -135,6 +165,8 @@ async def main():
         await asyncio.gather(talking, listening, return_exceptions=True)
 
     turns = [e["total_ms"] for e in caller.events if e["type"] == "latency"]
+    if any(e["type"] in ("error", "refused") for e in caller.events):
+        return 1
     if turns:
         print(
             f"\n{len(turns)} turns, median {statistics.median(turns):.0f} ms, max {max(turns)} ms"

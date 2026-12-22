@@ -83,3 +83,14 @@ jobs:
             curl -fsS http://127.0.0.1:7860/health
             sudo docker image prune -f > /dev/null
           "
+
+      - name: Call the agent
+        if: steps.secrets.outputs.ready
+        run: |
+          ssh "$VPS" "
+            cd voice-agent
+            sudo docker compose exec -T voice-agent .venv/bin/python - \
+              --origin https://aliahmed.work --timeout 90 < scripts/call.py && exit 0
+            sudo docker compose logs --tail 60
+            exit 1
+          "
