@@ -21,7 +21,9 @@ def build_tools(desk: BookingDesk, ask_for_email: Callable[[], Awaitable[None]])
         except BookingError as error:
             await params.result_callback({"error": str(error)})
             return
-        await params.result_callback({"date": date, "open_times": [speak_time(t) for t in times]})
+        # Worded for speech, or the model reads out "2027-01-05".
+        day = speak_date(times[0].date()) if times else date
+        await params.result_callback({"day": day, "open_times": [speak_time(t) for t in times]})
 
     async def book_call(params: FunctionCallParams, date: str, time: str, name: str, topic: str):
         """Send Ali a request for a call, or replace the one sent earlier.
