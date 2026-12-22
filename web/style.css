@@ -87,11 +87,34 @@ button { font: 600 15px/1 var(--body); cursor: pointer; border: 0; border-radius
 footer { padding-top: 20px; padding-bottom: 40px; font-size: 14px; color: var(--muted); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ?embed: only the call, for an iframe on another page. */
-.embed .bar, .embed .intro, .embed .how, .embed footer, .embed .side { display: none; }
-.embed main { max-width: none; padding: 0; }
-.embed .panels { grid-template-columns: minmax(0, 1fr); }
-.embed .transcript { height: 320px; }
+.talk { display: none; }
+
+/* ?embed: a small popup for another page, with an orb instead of the trace. */
+.embed { background: var(--paper); }
+.embed .bar, .embed .intro, .embed .how, .embed footer, .embed .side, .embed .trace,
+.embed .transcript h2, .embed #log { display: none; }
+.embed main { height: 100dvh; padding: 20px; display: flex; flex-direction: column; }
+.embed .call { flex: 1; min-height: 0; display: flex; flex-direction: column; background: none; color: var(--ink); border-radius: 0; }
+.embed .talk { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+.embed .orb {
+  --you: 0; --agent: 0;
+  flex: none; width: 128px; height: 128px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, var(--mint), var(--teal) 72%);
+  box-shadow: 0 0 0 calc(var(--you) * 22px) rgb(255 122 89 / .35), 0 0 0 calc(var(--agent) * 22px) rgb(47 239 214 / .4);
+  transform: scale(calc(1 + var(--agent) * .12));
+  transition: transform .09s linear, box-shadow .09s linear;
+}
+.embed #caption { max-height: 6em; overflow-y: auto; text-align: center; font-size: 17px; line-height: 1.45; text-wrap: balance; }
+.embed .controls { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 0 0; border: 0; }
+.embed .controls p { color: var(--muted); font-size: 13px; line-height: 1.4; text-align: center; }
+.embed .primary { background: var(--teal); color: var(--paper); }
+.embed .primary:hover { background: var(--teal-dark); }
+.embed .primary.live { background: var(--bg); color: var(--ink); }
+.embed .call :focus-visible { outline-color: var(--teal); }
+.embed .panels { display: block; margin-top: 14px; }
+.embed .transcript { height: auto; padding: 0; border: 0; border-radius: 0; }
+.embed #type:has(:disabled) { display: none; }
+@media (prefers-reduced-motion: reduce) { .embed .orb { transform: none; } }
 
 @media (max-width: 760px) {
   .intro { padding: 36px 0 24px; }

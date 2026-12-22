@@ -1,6 +1,8 @@
 import { Trace, levelMeter } from './trace.js';
 
 const $ = (id) => document.getElementById(id);
+const embedded = new URLSearchParams(location.search).has('embed');
+if (embedded) document.body.classList.add('embed');
 const trace = new Trace($('trace'));
 const PART_NAMES = {
   endpointing_wait: 'Waiting to be sure you stopped',
@@ -17,7 +19,7 @@ const PART_NAMES = {
 const TOOL_NAMES = { book_call: 'Request sent to Ali', end_call: 'Ended the call' };
 
 let call = null;
-if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
+
 
 class Call {
   constructor() {
@@ -40,8 +42,9 @@ class Call {
 
     await this.connect();
     this.microphone.port.onmessage = ({ data }) => this.send(data);
-    trace.start(((you, agent) => () => ({ you: you(), agent: agent() }))(
-      levelMeter(youMeter), levelMeter(agentMeter)));
+    const you = levelMeter(youMeter);
+    const agent = levelMeter(agentMeter);
+    trace.start(() => showLevels({ you: you(), agent: agent() }));
     return hasMic;
   }
 
@@ -204,6 +207,12 @@ function span(text, className = '') {
   return element;
 }
 
+function showLevels(levels) {
+  $('orb').style.setProperty('--you', levels.you.toFixed(2));
+  $('orb').style.setProperty('--agent', levels.agent.toFixed(2));
+  return levels;
+}
+
 function append(row) {
   const log = $('log');
   log.querySelector('.empty')?.remove();
@@ -216,11 +225,13 @@ function addLine(className, who, text) {
   const row = document.createElement('li');
   row.className = className;
   row.append(span(who, 'who'), span(text));
+  if (text) $('caption').textContent = text;
   return append(row);
 }
 
 function setText(row, text) {
   row.lastChild.textContent = text;
+  $('caption').textContent = text;
   $('log').scrollTop = $('log').scrollHeight;
 }
 
@@ -266,6 +277,7 @@ function reset() {
 
 function showIdle(status) {
   $('call').textContent = 'Start the call';
+  showLevels({ you: 0, agent: 0 });
   $('call').classList.remove('live');
   $('call').disabled = false;
   $('status').textContent = status;
@@ -303,7 +315,7 @@ $('call').addEventListener('click', async () => {
       ? 'On the call. You can interrupt it at any time.'
       : 'No microphone, so type below. It still answers out loud.';
     for (const control of $('type').elements) control.disabled = false;
-    measureNetwork().catch(() => {});
+    if (!embedded) measureNetwork().catch(() => {});
   } catch (error) {
     current.hungUp = true;
     current.stop();

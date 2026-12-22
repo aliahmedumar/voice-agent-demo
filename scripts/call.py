@@ -26,6 +26,7 @@ RATE = 16000
 CHUNK = RATE // 50  # 20 ms
 DEFAULT_LINES = [
     "Hi, what has Ali built?",
+    "Does he know how to work with phone calls?",
     "Is he open for a call on Thursday?",
     "I will think about it. That's all, thank you, bye.",
 ]
@@ -77,7 +78,7 @@ class Caller:
         self.clips = clips
         self.agent_busy = True  # the greeting comes first
         self.agent_quiet_since = time.monotonic()
-        self.audio_until = 0.0
+        self.agent_turns = 0
         self.events: list[dict] = []
         self.closed = asyncio.Event()
 
@@ -85,7 +86,6 @@ class Caller:
         text = ""
         async for message in self.socket:
             if isinstance(message, bytes):
-                self.audio_until = time.monotonic() + 0.5
                 continue
             event = json.loads(message)
             self.events.append(event)
@@ -96,7 +96,10 @@ class Caller:
             elif kind == "agent_text":
                 text += event["text"] + " "
             elif kind == "agent_done":
-                print(f"  agent:  {text.strip()}")
+                # A turn that only calls a tool ends without speech.
+                if text:
+                    print(f"  agent:  {text.strip()}")
+                    self.agent_turns += 1
                 text = ""
             elif kind == "user_text":
                 print(f"  caller: {event['text']}")
@@ -120,7 +123,7 @@ class Caller:
         while not self.closed.is_set():
             if audio is None and self._agent_is_done(turns_heard):
                 audio, position = next(clips, None), 0
-                turns_heard = self._agent_turns()
+                turns_heard = self.agent_turns
                 if audio is None:
                     turns_heard = float("inf")
             if audio is None:
@@ -138,12 +141,9 @@ class Caller:
             next_at += 0.02
             await asyncio.sleep(max(0, next_at - time.monotonic()))
 
-    def _agent_turns(self) -> int:
-        return sum(e["type"] == "agent_done" for e in self.events)
-
     def _agent_is_done(self, turns_heard: float) -> bool:
         quiet = time.monotonic() - self.agent_quiet_since
-        return self._agent_turns() > turns_heard and not self.agent_busy and quiet > 0.6
+        return self.agent_turns > turns_heard and not self.agent_busy and quiet > 0.6
 
 
 async def main():
