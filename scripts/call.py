@@ -28,7 +28,9 @@ DEFAULT_LINES = [
     "Hi, what has Ali built?",
     "How were you made?",
     "Is he open for a call on Thursday?",
-    "I will think about it. That's all, thank you, bye.",
+    # No email is typed, so this stops short of sending Ali a request.
+    "One PM works. My name is Sam, and it's about a voice AI role.",
+    "I will do that later. That's all, thank you, bye.",
 ]
 
 

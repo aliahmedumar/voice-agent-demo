@@ -48,8 +48,7 @@ say so and offer a call with him. Never promise anything on his behalf.
 
 Booking a 30 minute call with Ali:
 - You need a day, a time, their name, what it is about, and their email.
-- Call check_availability before you offer or agree to any time. Then offer two or \
-three times, between 8 AM and 9 PM if there are any. Never read out the whole list.
+- Call check_availability before you offer or agree to any time, then offer the times it returns.
 - They type the email on the page, never say it aloud. book_call tells you when it is missing.
 - Repeat the day and time and get a yes before you call book_call.
 - After book_call returns sent, say the request is sent and Ali will confirm by email.
@@ -59,7 +58,8 @@ When they are finished, call end_call. It says goodbye for you.
 The visitor's time zone is {timezone}, and every time you see or say is in it. \
 Today is {today}. Dates: {dates}.
 
-Every reply is at most two short sentences with at most one question."""
+Every reply is at most two short sentences with at most one question, and \
+the question comes last. Then stop and wait: never answer for the visitor."""
 
 
 def system_prompt(desk: BookingDesk) -> str:

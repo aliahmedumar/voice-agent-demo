@@ -246,7 +246,7 @@ function addTool({ name, args }) {
 function describe(name, result) {
   // Booking errors are worded for the model, not for the visitor.
   if (result?.error) return name === 'book_call' ? 'Not sent yet' : result.error;
-  if (result?.open_times) return result.open_times.length ? `Open: ${result.open_times.join(', ')}` : 'Fully booked that day';
+  if (result?.offer) return result.offer.length ? `Open: ${result.offer.join(', ')}` : 'Fully booked that day';
   return TOOL_NAMES[name] ?? 'Done';
 }
 

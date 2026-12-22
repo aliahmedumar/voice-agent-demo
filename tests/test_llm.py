@@ -11,8 +11,9 @@ from agent.llm import FallbackLLMService
 
 
 class FakeProvider:
-    def __init__(self, status=200):
+    def __init__(self, status=200, text=("Hello",)):
         self.status = status
+        self.text = text
         self.requests = []
 
     async def handle(self, request):
@@ -23,14 +24,17 @@ class FakeProvider:
                 status=self.status,
                 headers={"retry-after": "20"},
             )
-        chunk = {
-            "id": "1",
-            "object": "chat.completion.chunk",
-            "created": 0,
-            "model": "m",
-            "choices": [{"index": 0, "delta": {"content": "Hello"}, "finish_reason": None}],
-        }
-        body = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n"
+        chunks = [
+            {
+                "id": "1",
+                "object": "chat.completion.chunk",
+                "created": 0,
+                "model": "m",
+                "choices": [{"index": 0, "delta": {"content": text}, "finish_reason": None}],
+            }
+            for text in self.text
+        ]
+        body = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
         return web.Response(text=body, content_type="text/event-stream")
 
 
@@ -81,3 +85,9 @@ async def test_the_error_surfaces_when_every_model_fails(serve):
     )
     with pytest.raises(Exception, match="slow down"):
         await ask(service)
+
+
+async def test_a_reply_ends_at_its_first_question(serve):
+    talkative = FakeProvider(text=("Which time", " works? Great", ", booking ten now."))
+    service = FallbackLLMService((await serve(talkative, "a"),), timeout_secs=2)
+    assert await ask(service) == "Which time works?"

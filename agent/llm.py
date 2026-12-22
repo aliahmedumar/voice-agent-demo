@@ -2,19 +2,39 @@
 
 Free tiers return 429 often. A caller should hear an answer, not an error, so
 the request is retried on the next backend before any text has been spoken.
+
+A reply also ends at its first question. Small models sometimes carry on and
+make up the visitor's answer, and even book with it.
 """
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
 
 from loguru import logger
 from openai import APIError, AsyncOpenAI
+from openai.types.chat import ChatCompletionChunk
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.services.openai.llm import OpenAILLMService
 
 from agent.config import LLMBackend
 
 COOLDOWN_SECS = 30
+
+
+async def until_question(stream) -> AsyncIterator[ChatCompletionChunk]:
+    """Pass a reply on up to its first question mark and drop everything after it."""
+    try:
+        async for chunk in stream:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            if delta and delta.content and "?" in delta.content:
+                delta.content = delta.content[: delta.content.index("?") + 1]
+                delta.tool_calls = None
+                yield chunk
+                return
+            yield chunk
+    finally:
+        await stream.close()
 
 
 class FallbackLLMService(OpenAILLMService):
@@ -48,12 +68,13 @@ class FallbackLLMService(OpenAILLMService):
         for attempt, i in enumerate(order, start=1):
             backend = self._backends[i]
             try:
-                return await asyncio.wait_for(
+                stream = await asyncio.wait_for(
                     self._clients[i].chat.completions.create(
                         **{**params, "model": backend.model, **backend.extra}
                     ),
                     timeout=self._timeout_secs,
                 )
+                return until_question(stream)
             except (APIError, TimeoutError) as error:
                 self._resting_until[i] = time.monotonic() + COOLDOWN_SECS
                 logger.warning(f"{backend.name} failed ({type(error).__name__}): {error}")

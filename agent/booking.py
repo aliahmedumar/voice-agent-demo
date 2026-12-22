@@ -130,8 +130,7 @@ class BookingDesk:
         for start in free:
             if start.time() == wanted:
                 return start
-        options = ", ".join(speak_time(t) for t in free) or "none that day"
-        raise BookingError(f"That time is not open. Open times: {options}.")
+        raise BookingError("That time is not open. Call check_availability for times to offer.")
 
     async def _send(self, booking: Booking) -> None:
         label = f"{booking.starts_at:%a %d %b %Y %H:%M} ({self.timezone.key})"

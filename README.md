@@ -42,6 +42,8 @@ Everything runs in one [Pipecat](https://github.com/pipecat-ai/pipecat) pipeline
 
 **The model cannot invent an opening.** `book_call` rejects a time that is not open. The card on the page is filled only after the booking request has really been sent.
 
+**The model cannot answer for the visitor.** In one test call the model asked for a time, made up a visitor's reply and tried to book it. Now a reply is cut at its first question, and `book_call` refuses to run until the visitor has spoken again and has said the name being booked.
+
 **Emails are typed, not spoken.** Speech-to-text gets addresses wrong too often. The page shows an email box when the agent needs one, and the address never enters the model's context.
 
 **Turn detection belongs to speech-to-text.** Flux judges from the words and the audio whether you have finished, instead of waiting for a fixed silence.
