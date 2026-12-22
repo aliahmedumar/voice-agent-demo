@@ -1,0 +1,85 @@
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image and check that it starts
+        run: |
+          printf 'DEEPGRAM_API_KEY=test\nGROQ_API_KEY=test\n' > .env
+          docker compose up -d --build --wait --wait-timeout 60 || { docker compose logs; exit 1; }
+          curl -fsS http://127.0.0.1:7860/health
+
+  deploy:
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    env:
+      VPS: opc@aliahmed.work
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      DEEPGRAM_API_KEY: ${{ secrets.DEEPGRAM_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - name: Check that the secrets exist
+        id: secrets
+        run: |
+          for name in VPS_SSH_KEY DEEPGRAM_API_KEY GROQ_API_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Not deployed. Add these repository secrets, then run this workflow again:$missing"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready
+
+      - name: Set up SSH
+        if: steps.secrets.outputs.ready
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${VPS#*@}" >> ~/.ssh/known_hosts
+          printf 'Host *\n  IdentityFile ~/.ssh/deploy_key\n' > ~/.ssh/config
+
+      - name: Upload and start
+        if: steps.secrets.outputs.ready
+        run: |
+          rsync -az --delete --exclude=.git --exclude=.env ./ "$VPS:voice-agent/"
+          printf '%s\n' \
+            "DEEPGRAM_API_KEY=$DEEPGRAM_API_KEY" \
+            "GROQ_API_KEY=$GROQ_API_KEY" \
+            "ALLOWED_ORIGINS=https://aliahmed.work,https://ali.cloudordinate.com" \
+            "TRUST_PROXY=1" \
+            "BOOKING_URL=http://127.0.0.1:8089/api/book" \
+            | ssh "$VPS" "umask 077 && cat > voice-agent/.env"
+          ssh "$VPS" "
+            set -e
+            cd voice-agent
+            sudo docker compose up -d --build --wait --wait-timeout 120 || { sudo docker compose logs --tail 40; exit 1; }
+            curl -fsS http://127.0.0.1:7860/health
+            sudo docker image prune -f > /dev/null
+          "

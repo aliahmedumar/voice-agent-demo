@@ -21,7 +21,7 @@ def build_speech(config: Config):
         api_key=config.deepgram_api_key,
         settings=DeepgramFluxSTTService.Settings(
             model="flux-general-en",
-            keyterm=["Northside", "tune-up", "brakes", "flat tire"],
+            keyterm=["Ali Ahmed", "Pipecat", "voice agent", "recruiter"],
         ),
     )
     tts = DeepgramTTSService(

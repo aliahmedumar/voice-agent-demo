@@ -3,7 +3,7 @@
 The caller's lines are spoken with Kokoro and streamed in real time, silence
 included, so the whole pipeline is exercised the way a browser would.
 
-    uv run --extra local python scripts/call.py "I need a tune-up on Friday" "Ten works, I'm Sam"
+    uv run --extra local python scripts/call.py "What has Ali built?" "Thanks, bye"
 """
 
 import argparse
@@ -24,9 +24,10 @@ from pipecat.services.kokoro.tts import (
 RATE = 16000
 CHUNK = RATE // 50  # 20 ms
 DEFAULT_LINES = [
-    "Hi, my brakes are squeaking. Can I bring the bike in tomorrow?",
-    "The first one is fine. My name is Sam.",
-    "No, that's everything. Thank you, bye.",
+    "Hi, what has Ali built?",
+    "What tools does he use?",
+    "Is he open on Thursday for a call?",
+    "I will think about it. That's all, thank you, bye.",
 ]
 
 
@@ -134,16 +135,13 @@ async def main():
         await asyncio.gather(talking, listening, return_exceptions=True)
 
     turns = [e["total_ms"] for e in caller.events if e["type"] == "latency"]
-    booked = any(
-        e["type"] == "tool_result" and (e["result"] or {}).get("status") == "booked"
-        for e in caller.events
-    )
     if turns:
         print(
             f"\n{len(turns)} turns, median {statistics.median(turns):.0f} ms, max {max(turns)} ms"
         )
-    print("Booked an appointment." if booked else "No appointment was booked.")
-    return 0 if booked else 1
+        return 0
+    print("No reply was measured.")
+    return 1
 
 
 if __name__ == "__main__":

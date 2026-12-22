@@ -1,6 +1,7 @@
 """Web server: the demo page, the call socket and a health check."""
 
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, WebSocket
@@ -18,7 +19,7 @@ limiter = CallLimiter(
     per_visitor_per_hour=config.max_calls_per_visitor_per_hour,
     per_day=config.max_calls_per_day,
 )
-app = FastAPI(title="Voice agent demo", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Voice assistant", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.get("/health")
@@ -44,7 +45,7 @@ async def call(websocket: WebSocket):
         await _refuse(websocket, refusal)
         return
     try:
-        await run_call(websocket, config)
+        await run_call(websocket, config, _timezone(websocket))
     except Exception:
         logger.exception("Call failed")
     finally:
@@ -54,6 +55,14 @@ async def call(websocket: WebSocket):
 async def _refuse(websocket: WebSocket, reason: str) -> None:
     await websocket.send_json({"type": "refused", "message": reason})
     await websocket.close()
+
+
+def _timezone(websocket: WebSocket) -> ZoneInfo:
+    """The time zone the browser reports, so times are spoken in the visitor's own."""
+    try:
+        return ZoneInfo(websocket.query_params.get("tz", ""))
+    except (KeyError, ValueError, OSError):
+        return ZoneInfo("UTC")
 
 
 def _visitor(websocket: WebSocket) -> str:

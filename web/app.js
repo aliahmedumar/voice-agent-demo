@@ -8,20 +8,16 @@ const PART_NAMES = {
   turn_detection: 'Deciding you finished',
   llm_inference: 'Language model',
   llm_tool_call: 'Writing the tool call',
-  function_handler: 'Calendar lookup',
+  function_handler: 'Calendar or booking',
   sentence_aggregation: 'Finishing the first sentence',
   speech_synthesis: 'Starting to speak',
   output_transport: 'Sending audio',
   pipeline: 'Everything else',
 };
-const TOOL_NAMES = {
-  check_availability: 'Checked the calendar',
-  book_appointment: 'Booked an appointment',
-  cancel_appointment: 'Cancelled the appointment',
-  end_call: 'Ended the call',
-};
+const TOOL_NAMES = { book_call: 'Request sent to Ali', end_call: 'Ended the call' };
 
 let call = null;
+if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
 
 class Call {
   constructor() {
@@ -70,6 +66,7 @@ class Call {
   connect() {
     return new Promise((resolve, reject) => {
       const url = new URL('ws', location.href);
+      url.searchParams.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone);
       url.protocol = url.protocol.replace('http', 'ws');
       this.socket = new WebSocket(url);
       this.socket.binaryType = 'arraybuffer';
@@ -135,7 +132,7 @@ class Call {
         this.partial = null;
         break;
       case 'agent_text':
-        this.answer ??= addLine('agent', 'Robin', '');
+        this.answer ??= addLine('agent', 'Assistant', '');
         setText(this.answer, `${this.answer.lastChild.textContent} ${message.text}`.trim());
         break;
       case 'agent_done':
@@ -151,6 +148,14 @@ class Call {
       case 'latency':
         this.showLatency(message);
         break;
+      case 'ask_email':
+        $('email').hidden = false;
+        $('address').focus();
+        break;
+      case 'email':
+        $('email').hidden = message.accepted;
+        $('email-error').textContent = message.accepted ? '' : 'That does not look like an email address. Check it and try again.';
+        break;
       case 'refused':
         this.refusal = message.message;
         this.hungUp = true;
@@ -164,8 +169,7 @@ class Call {
   showResult({ id, name, result }) {
     const row = this.tools.get(id);
     if (row) row.querySelector('.out').textContent = describe(name, result);
-    if (result?.status === 'booked') showTicket(result, false);
-    if (result?.status === 'cancelled') showTicket(result, true);
+    if (result?.status === 'sent') showTicket(result);
   }
 
   showLatency({ total_ms: total, parts }) {
@@ -229,24 +233,23 @@ function addTool({ name, args }) {
 }
 
 function describe(name, result) {
-  if (result?.error) return result.error;
+  // Booking errors are worded for the model, not for the visitor.
+  if (result?.error) return name === 'book_call' ? 'Not sent yet' : result.error;
   if (result?.open_times) return result.open_times.length ? `Open: ${result.open_times.join(', ')}` : 'Fully booked that day';
   return TOOL_NAMES[name] ?? 'Done';
 }
 
-function showTicket(result, cancelled) {
-  const rows = { Service: result.service, Day: result.date, Time: `${result.time} (${result.minutes} min)`, Name: result.name };
+function showTicket(result) {
+  const rows = { Day: result.date, Time: `${result.time} (${result.minutes} min)`, Name: result.name, About: result.topic };
   $('ticket').replaceChildren(...Object.entries(rows).flatMap(([label, value]) => {
     const term = document.createElement('dt');
     const detail = document.createElement('dd');
     term.textContent = label;
     detail.textContent = value;
-    detail.className = cancelled ? 'off' : '';
     return [term, detail];
   }));
   $('ticket').hidden = false;
-  $('nobooking').hidden = !cancelled;
-  if (cancelled) $('nobooking').textContent = 'Cancelled.';
+  $('nobooking').textContent = 'Request sent. Ali confirms by email.';
 }
 
 function reset() {
@@ -257,7 +260,7 @@ function reset() {
   $('network').textContent = '';
   $('parts').replaceChildren();
   $('ticket').hidden = true;
-  $('nobooking').hidden = false;
+  $('email').hidden = true;
   $('nobooking').textContent = 'Nothing booked yet.';
 }
 
@@ -266,6 +269,7 @@ function showIdle(status) {
   $('call').classList.remove('live');
   $('call').disabled = false;
   $('status').textContent = status;
+  $('email').hidden = true;
   for (const control of $('type').elements) control.disabled = true;
 }
 
@@ -296,8 +300,8 @@ $('call').addEventListener('click', async () => {
     $('call').classList.add('live');
     $('call').disabled = false;
     $('status').textContent = hasMic
-      ? 'On the call. You can interrupt Robin at any time.'
-      : 'No microphone, so type below. Robin still answers out loud.';
+      ? 'On the call. You can interrupt it at any time.'
+      : 'No microphone, so type below. It still answers out loud.';
     for (const control of $('type').elements) control.disabled = false;
     measureNetwork().catch(() => {});
   } catch (error) {
@@ -306,6 +310,11 @@ $('call').addEventListener('click', async () => {
     if (call === current) call = null;
     showIdle(`The call could not start. ${error.message}`);
   }
+});
+
+$('email').addEventListener('submit', (event) => {
+  event.preventDefault();
+  call?.send(JSON.stringify({ type: 'email', text: $('address').value }));
 });
 
 $('type').addEventListener('submit', (event) => {

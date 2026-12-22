@@ -1,6 +1,7 @@
-"""One phone call: browser audio in, speech out, with a calendar in between."""
+"""One call: browser audio in, speech out, with Ali's calendar in between."""
 
 import asyncio
+from zoneinfo import ZoneInfo
 
 from fastapi import WebSocket
 from loguru import logger
@@ -21,21 +22,21 @@ from pipecat.processors.aggregators.llm_response_universal import (
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
 from pipecat.workers.runner import WorkerRunner
 
-from agent.calendar import Calendar
+from agent.booking import BookingDesk
 from agent.config import Config
 from agent.events import BrowserEvents, latency_message
 from agent.llm import FallbackLLMService
+from agent.page_input import PageInput
 from agent.prompt import GREETING, LLM_DOWN, STILL_THERE, TIME_LIMIT, system_prompt
 from agent.serializer import SAMPLE_RATE_IN, SAMPLE_RATE_OUT, BrowserSerializer
 from agent.speech import build_speech
 from agent.tools import build_tools
-from agent.typed_input import TypedInput
 
 IDLE_SECS = 15
 
 
-async def run_call(websocket: WebSocket, config: Config) -> None:
-    calendar = Calendar(config.timezone)
+async def run_call(websocket: WebSocket, config: Config, timezone: ZoneInfo) -> None:
+    desk = BookingDesk(config.booking_url, timezone)
     stt, tts, turn_strategies = build_speech(config)
     llm = FallbackLLMService(config.llm_backends, timeout_secs=config.llm_timeout_secs)
 
@@ -50,9 +51,15 @@ async def run_call(websocket: WebSocket, config: Config) -> None:
         ),
     )
 
+    async def send(message: dict) -> None:
+        await worker.queue_frame(OutputTransportMessageUrgentFrame(message=message))
+
+    async def ask_for_email() -> None:
+        await send({"type": "ask_email"})
+
     context = LLMContext(
-        messages=[{"role": "system", "content": system_prompt(calendar)}],
-        tools=build_tools(calendar),
+        messages=[{"role": "system", "content": system_prompt(desk)}],
+        tools=build_tools(desk, ask_for_email),
     )
     user, assistant = LLMContextAggregatorPair(
         context,
@@ -63,15 +70,12 @@ async def run_call(websocket: WebSocket, config: Config) -> None:
         ),
     )
 
-    async def send(message: dict) -> None:
-        await worker.queue_frame(OutputTransportMessageUrgentFrame(message=message))
-
     latency = UserBotLatencyObserver()
     worker = PipelineWorker(
         Pipeline(
             [
                 transport.input(),
-                TypedInput(),
+                PageInput(desk, send),
                 stt,
                 user,
                 llm,

@@ -3,7 +3,7 @@
 
 const SECONDS = 12;
 const TICK_MS = 50;
-const COLORS = { you: '#FBF8F2', agent: '#E4572E', line: '#4A4339', gap: '#C9C0B2' };
+const COLORS = { you: '#FF7A59', agent: '#2FEFD6', line: '#2A655C', gap: '#FFFFFF' };
 
 export class Trace {
   constructor(canvas) {
@@ -69,7 +69,7 @@ export class Trace {
       ink.fillRect(x(bar.at), middle + 2, barWidth, bar.agent * reach);
     }
 
-    ink.font = '500 13px "IBM Plex Mono", monospace';
+    ink.font = '600 13px Archivo, sans-serif';
     ink.textAlign = 'center';
     for (const gap of this.gaps) {
       const from = x(gap.start);

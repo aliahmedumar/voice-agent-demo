@@ -32,7 +32,7 @@ class Config:
     max_concurrent_calls: int
     max_calls_per_visitor_per_hour: int
     max_calls_per_day: int
-    timezone: str
+    booking_url: str
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -52,7 +52,7 @@ class Config:
             max_concurrent_calls=_int("MAX_CONCURRENT_CALLS", 2),
             max_calls_per_visitor_per_hour=_int("MAX_CALLS_PER_VISITOR_PER_HOUR", 5),
             max_calls_per_day=_int("MAX_CALLS_PER_DAY", 20),
-            timezone=os.getenv("SHOP_TIMEZONE") or "America/New_York",
+            booking_url=os.getenv("BOOKING_URL") or "https://aliahmed.work/api/book",
         )
         config.validate()
         return config

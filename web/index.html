@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Talk to a voice agent · Ali Ahmed</title>
-<meta name="description" content="Call an AI voice agent in your browser. It books a bike repair and shows how long every reply took.">
-<meta property="og:title" content="Talk to a voice agent">
-<meta property="og:description" content="Call an AI voice agent in your browser. It books a bike repair and shows how long every reply took.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 6v4M6 3v10M10 5v6M14 7v2' stroke='%23E4572E' stroke-width='2' stroke-linecap='round'/></svg>">
+<title>Talk to Ali Ahmed's AI assistant</title>
+<meta name="description" content="Ask about his work or book a call with him, out loud, in your browser. Every reply is timed.">
+<meta property="og:title" content="Talk to Ali Ahmed's AI assistant">
+<meta property="og:description" content="Ask about his work or book a call with him, out loud, in your browser. Every reply is timed.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M2 6v4M6 3v10M10 5v6M14 7v2' stroke='%230B4A41' stroke-width='2' stroke-linecap='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,20 +21,20 @@
 
 <main>
   <section class="intro">
-    <h1>Call the bike shop. An AI picks up.</h1>
-    <p>Robin answers the phone for a made-up repair shop. Ask for a tune-up, haggle over the time, change your mind halfway. The trace below times every reply.</p>
+    <h1>Talk to my assistant</h1>
+    <p>Ask what I have built, or have it book us a 30 minute call. I made it with Pipecat, and the trace below times every reply.</p>
   </section>
 
   <section class="call" aria-label="Call">
     <div class="trace">
       <canvas id="trace" aria-hidden="true"></canvas>
-      <span class="hint" id="hint">Both voices draw here, with the silence between them measured</span>
+      <span class="hint" id="hint">The call draws here</span>
       <span class="lane lane-you">You</span>
-      <span class="lane lane-agent">Robin</span>
+      <span class="lane lane-agent">Assistant</span>
     </div>
     <div class="controls">
       <button id="call" class="primary" type="button">Start the call</button>
-      <p id="status" role="status">Uses your microphone. Calls last up to 3 minutes. Audio is processed by Deepgram and text by Groq; this site stores nothing.</p>
+      <p id="status" role="status">Uses your microphone. Calls last up to 3 minutes. Audio is processed by Deepgram and text by Groq; only bookings are kept.</p>
     </div>
   </section>
 
@@ -42,16 +42,29 @@
     <div class="panel transcript">
       <h2>Conversation</h2>
       <ol id="log" aria-live="polite">
-        <li class="empty">Try: “My brakes are squeaking. Can I come in tomorrow morning?”</li>
+        <li class="empty">Try: “What has Ali built?” or “Can I book a call for Thursday?”</li>
       </ol>
-      <form id="type">
-        <label for="say" class="sr">Type to Robin</label>
+      <form id="email" novalidate hidden>
+        <label for="address">Your email, so Ali can confirm the call</label>
+        <div class="row">
+          <input id="address" type="email" maxlength="200" autocomplete="email" placeholder="you@company.com">
+          <button type="submit">Use this email</button>
+        </div>
+        <p id="email-error" role="alert"></p>
+      </form>
+      <form id="type" class="row">
+        <label for="say" class="sr">Type to the assistant</label>
         <input id="say" maxlength="300" autocomplete="off" placeholder="No mic? Type here during the call" disabled>
         <button type="submit" disabled>Send</button>
       </form>
     </div>
 
     <div class="side">
+      <div class="panel" id="booking">
+        <h2>Call with Ali</h2>
+        <p class="sub" id="nobooking">Nothing booked yet. This fills in when a request has really been sent.</p>
+        <dl id="ticket" hidden></dl>
+      </div>
       <div class="panel" id="latency">
         <h2>Reply time</h2>
         <p class="big" id="big" hidden><span id="last"></span> <small>ms, last reply</small></p>
@@ -59,22 +72,17 @@
         <ul id="parts"></ul>
         <p class="sub" id="network"></p>
       </div>
-      <div class="panel" id="booking">
-        <h2>Appointment</h2>
-        <p class="sub" id="nobooking">Nothing booked yet. This fills in when the agent books through its calendar tool.</p>
-        <dl id="ticket" hidden></dl>
-      </div>
     </div>
   </section>
 
   <section class="how">
     <h2>What happens in that gap</h2>
-    <p>Your voice streams to the server over a WebSocket. Speech-to-text transcribes it and decides you have finished. A language model picks an answer or calls the calendar. Text-to-speech starts talking before the full answer is written. If you interrupt, everything downstream is thrown away and it listens again.</p>
+    <p>Your voice streams to the server over a WebSocket. Speech-to-text transcribes it and decides you have finished. A language model answers, checks my calendar or sends the booking. Text-to-speech starts talking before the full answer is written. If you interrupt, everything downstream is thrown away and it listens again.</p>
     <p class="stack">Python · Pipecat · FastAPI · Deepgram Flux and Aura-2 · gpt-oss on Groq · Web Audio</p>
   </section>
 </main>
 
-<footer>Northside Bike Repair does not exist and no real appointment is made. Built by <a href="https://aliahmed.work">Ali Ahmed</a>, AI Engineer (Voice AI &amp; Agents).</footer>
+<footer>The assistant is an AI and can get things wrong. Bookings are requests that I confirm by email. Prefer to write? <a href="mailto:aliahmedd00019@gmail.com">aliahmedd00019@gmail.com</a></footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>
