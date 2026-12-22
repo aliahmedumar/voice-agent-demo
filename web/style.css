@@ -114,6 +114,7 @@ footer { padding-top: 20px; padding-bottom: 40px; font-size: 14px; color: var(--
 .embed .panels { display: block; margin-top: 14px; }
 .embed .transcript { height: auto; padding: 0; border: 0; border-radius: 0; }
 .embed #type:has(:disabled) { display: none; }
+.embed #email:not([hidden]) + #type { display: none; }
 @media (prefers-reduced-motion: reduce) { .embed .orb { transform: none; } }
 
 @media (max-width: 760px) {
