@@ -27,6 +27,7 @@ CHUNK = RATE // 50  # 20 ms
 DEFAULT_LINES = [
     "Hi, what has Ali built?",
     "How were you made?",
+    "Which companies do the speech and the language model come from? Is it Deepgram?",
     "Is he open for a call on Thursday?",
     # No email is typed, so this stops short of sending Ali a request.
     "One PM works. My name is Sam, and it's about a voice AI role.",
